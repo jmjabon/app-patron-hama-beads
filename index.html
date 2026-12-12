@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Hama Mini Studio</title>
+
+  <!-- Configuración PWA e iOS -->
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hama Mini">
+  <link rel="apple-touch-icon" href="./icons/icon-hama.jpeg">
+  <link rel="icon" type="image/jpeg" href="./icons/icon-hama.jpeg">
+  <link rel="manifest" href="./manifest.json">
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Pantalla 1: Menú Principal -->
+    <section id="screen-menu" class="screen is-active" aria-label="Menú principal"></section>
+
+    <!-- Pantalla 2: Laboratorio de Conversión -->
+    <section id="screen-setup" class="screen" aria-label="Configuración y simplificación"></section>
+
+    <!-- Pantalla 3: Editor Táctil -->
+    <section id="screen-editor" class="screen" aria-label="Editor de patrón"></section>
+
+    <!-- Pantalla 4: Guía de Montaje y Exportación -->
+    <section id="screen-guide" class="screen" aria-label="Guía de montaje"></section>
+  </div>
+
+  <!-- Capa de modales (Stock, Exportación, Confirmaciones) -->
+  <div id="modal-root" class="modal-root" aria-hidden="true"></div>
+
+  <!-- Notificaciones rápidas -->
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- Indicador de proceso pesado -->
+  <div id="loading-overlay" class="loading-overlay" aria-hidden="true">
+    <div class="spinner"></div>
+    <p id="loading-text">Procesando imagen…</p>
+  </div>
+
+  <!-- Input oculto global para carga de imágenes y backups JSON -->
+  <input id="global-image-input" type="file" accept="image/*" hidden>
+  <input id="global-backup-input" type="file" accept="application/json,.json" hidden>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
