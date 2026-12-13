@@ -61,7 +61,7 @@ export function renderPatternCanvas(canvas, viewport, project, options = {}) {
       ctx.drawImage(onionImage, dx, dy, dw, dh);
       ctx.restore();
     }
-  }}
+  }
 
   // 4. Cálculo del rango visible (Viewport Culling)
   const minX = Math.max(0, Math.floor(-offsetX / scale));
