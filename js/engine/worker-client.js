@@ -40,15 +40,10 @@ function getWorker() {
   return worker;
 }
 
-/**
- * Extrae ImageData en una resolución intermedia segura para Safari iOS
- * (máximo 2x el tamaño destino y tope de 340px en el lado largo cuando hay filtro bilateral).
- */
-function extractSafeImageData(sourceImage, targetW, targetH, useBilateral) {
-  const maxSide = useBilateral ? 340 : 480;
-  const mult = useBilateral ? 2 : 2;
-  let srcW = Math.max(targetW, Math.round(targetW * mult));
-  let srcH = Math.max(targetH, Math.round(targetH * mult));
+function extractSafeImageData(sourceImage, targetW, targetH, useBilateral, fitMode = 'contain') {
+  const maxSide = useBilateral ? 380 : 680;
+  let srcW = Math.max(targetW, Math.round(targetW * 3));
+  let srcH = Math.max(targetH, Math.round(targetH * 3));
 
   const longest = Math.max(srcW, srcH);
   if (longest > maxSide) {
@@ -62,11 +57,16 @@ function extractSafeImageData(sourceImage, targetW, targetH, useBilateral) {
   canvas.height = srcH;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-  // Encaje tipo "contain" centrado sobre fondo transparente (no deforma el dibujo)
   ctx.clearRect(0, 0, srcW, srcH);
   const imgW = sourceImage.naturalWidth || sourceImage.width;
   const imgH = sourceImage.naturalHeight || sourceImage.height;
-  const scale = Math.min(srcW / imgW, srcH / imgH);
+
+  // 'cover' llena todas las placas sin márgenes vacíos; 'contain' mete el dibujo entero
+  const scale =
+    fitMode === 'cover'
+      ? Math.max(srcW / imgW, srcH / imgH)
+      : Math.min(srcW / imgW, srcH / imgH);
+
   const drawW = imgW * scale;
   const drawH = imgH * scale;
   const dx = (srcW - drawW) * 0.5;
@@ -77,8 +77,6 @@ function extractSafeImageData(sourceImage, targetW, targetH, useBilateral) {
   ctx.drawImage(sourceImage, dx, dy, drawW, drawH);
 
   const imageData = ctx.getImageData(0, 0, srcW, srcH);
-
-  // Liberación inmediata de RAM en WebKit iOS
   canvas.width = 0;
   canvas.height = 0;
 
@@ -89,9 +87,6 @@ function extractSafeImageData(sourceImage, targetW, targetH, useBilateral) {
   };
 }
 
-/**
- * Lanza la conversión en el Web Worker y devuelve { cancelled, width, height, grid }.
- */
 export function runPatternConversion({
   sourceImage,
   targetWidth,
@@ -107,10 +102,10 @@ export function runPatternConversion({
     sourceImage,
     targetWidth,
     targetHeight,
-    (settings.simplifyLevel || 0) > 0
+    (settings.simplifyLevel || 0) > 0,
+    settings.fitMode || 'contain'
   );
 
-  // Serializamos solo los campos necesarios de la paleta
   const lightPalette = palette.map((c) => ({
     id: c.id,
     rgb: c.rgb,

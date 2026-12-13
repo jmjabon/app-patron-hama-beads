@@ -22,21 +22,23 @@ export function rgbToLab([r, g, b]) {
 }
 
 export const DEFAULT_SETTINGS = {
-  mode: 'boards',        // 'boards' (multiplaca 57x57) | 'free' (tamaño libre simplificado)
+  mode: 'boards',        // 'boards' (multiplaca 57x57) | 'free' (tamaño libre)
+  fitMode: 'contain',    // 'contain' (imagen entera) | 'cover' (llenar placas sin márgenes)
   boardCols: 1,
   boardRows: 1,
   freeWidth: 32,
-  preset: 'detailed',    // 'detailed' | 'simple'
-  simplifyLevel: 0,      // 0..5 (fuerza filtro bilateral)
-  maxColors: 24,         // 4..56 (límite K-Means)
+  preset: 'detailed',    // 'photo' | 'detailed' | 'simple'
+  simplifyLevel: 0,      // 0..5 (filtro bilateral)
+  sharpen: 1,            // 0..4 (nitidez antes de reducir, clave en fotos 3x3)
+  maxColors: 56,         // 56 = paleta completa (sin recorte K-Means)
   dithering: false,
-  ditherStrength: 0.45,
-  minClusterSize: 2,     // Limpieza de cuentas huérfanas (0..8)
-  contrast: 0,           // -40..40
-  saturation: 10,        // -50..50
+  ditherStrength: 0.55,
+  minClusterSize: 1,     // 1 = desactivado (no borra ojos ni brillos de 1 pincho)
+  contrast: 6,           // -30..35
+  saturation: 10,        // -40..50
   usePersonalStock: false,
-  bgTolerance: 22,       // Tolerancia CIELAB varita mágica
-  bgPoints: []           // [{ xNorm, yNorm }] puntos marcados como fondo transparente
+  bgTolerance: 22,       // Tolerancia CIELAB varita mágica en imagen original
+  bgPoints: []           // [{ xNorm, yNorm }]
 };
 
 const listeners = new Set();

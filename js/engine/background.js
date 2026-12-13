@@ -1,18 +1,21 @@
 import { rgbToLab } from './quantizer.js';
 
 /**
- * Elimina regiones contiguas desde cada punto semilla { xNorm, yNorm }
- * comparando la distancia euclidiana en CIELAB frente a `tolerance` (0..60).
+ * Elimina el fondo directamente sobre la imagen en alta resolución (antes de convertir a Hama)
+ * usando inundación BFS en CIELAB + limpieza de halo en el borde.
  */
 export function applyMagicWand(rgba, width, height, bgPoints = [], tolerance = 22) {
   if (!bgPoints || bgPoints.length === 0) return rgba;
 
   const out = new Uint8ClampedArray(rgba);
   const visited = new Uint8Array(width * height);
+  const removed = new Uint8Array(width * height);
   const tolSq = tolerance * tolerance;
+  const haloTolSq = (tolerance * 1.45) * (tolerance * 1.45);
 
   const queueX = new Int32Array(width * height);
   const queueY = new Int32Array(width * height);
+  const seedLabs = [];
 
   for (let i = 0; i < bgPoints.length; i++) {
     const pt = bgPoints[i];
@@ -25,6 +28,7 @@ export function applyMagicWand(rgba, width, height, bgPoints = [], tolerance = 2
     if (out[sp + 3] < 128) continue;
 
     const seedLab = rgbToLab(out[sp], out[sp + 1], out[sp + 2]);
+    seedLabs.push(seedLab);
 
     let head = 0;
     let tail = 0;
@@ -40,7 +44,8 @@ export function applyMagicWand(rgba, width, height, bgPoints = [], tolerance = 2
 
       const idx = cy * width + cx;
       const p = idx * 4;
-      out[p + 3] = 0; // Pincho vacío
+      out[p + 3] = 0;
+      removed[idx] = 1;
 
       const neighbors = [
         [cx + 1, cy],
@@ -67,13 +72,43 @@ export function applyMagicWand(rgba, width, height, bgPoints = [], tolerance = 2
         const dL = nLab[0] - seedLab[0];
         const da = nLab[1] - seedLab[1];
         const db = nLab[2] - seedLab[2];
-        const distSq = dL * dL + da * da + db * db;
 
-        if (distSq <= tolSq) {
+        if (dL * dL + da * da + db * db <= tolSq) {
           visited[nIdx] = 1;
           queueX[tail] = nx;
           queueY[tail] = ny;
           tail++;
+        }
+      }
+    }
+  }
+
+  // Limpieza de halo de 1 px (píxeles suavizados/antialias pegados al fondo borrado)
+  if (seedLabs.length > 0) {
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width;
+      for (let x = 1; x < width - 1; x++) {
+        const idx = row + x;
+        if (removed[idx] || out[idx * 4 + 3] < 128) continue;
+
+        if (
+          removed[idx - 1] ||
+          removed[idx + 1] ||
+          removed[idx - width] ||
+          removed[idx + width]
+        ) {
+          const p = idx * 4;
+          const lab = rgbToLab(out[p], out[p + 1], out[p + 2]);
+          for (let s = 0; s < seedLabs.length; s++) {
+            const sl = seedLabs[s];
+            const dL = lab[0] - sl[0];
+            const da = lab[1] - sl[1];
+            const db = lab[2] - sl[2];
+            if (dL * dL + da * da + db * db <= haloTolSq) {
+              out[p + 3] = 0;
+              break;
+            }
+          }
         }
       }
     }

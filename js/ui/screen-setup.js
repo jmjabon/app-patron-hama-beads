@@ -10,8 +10,8 @@ let container = null;
 let canvas = null;
 let viewport = null;
 let activeTab = 'size'; // 'size' | 'bg' | 'style'
+let showOriginalOverlay = false;
 let debounceTimer = null;
-let isBusy = false;
 
 export function initSetupScreen() {
   container = document.getElementById('screen-setup');
@@ -23,6 +23,7 @@ export function onSetupEnter() {
     return;
   }
   activeTab = 'size';
+  showOriginalOverlay = false;
   renderLayout();
   initCanvas();
   scheduleConversion(true);
@@ -51,7 +52,10 @@ function renderLayout() {
         <canvas id="setup-canvas"></canvas>
         <div class="canvas-hud">
           <div class="pill-badge" id="setup-stats">Calculando…</div>
-          <button class="pill-badge" id="setup-fit">Centrar</button>
+          <div class="topbar-group">
+            <button class="pill-badge" id="setup-toggle-orig">Ver original</button>
+            <button class="pill-badge" id="setup-fit">Centrar</button>
+          </div>
         </div>
       </div>
 
@@ -59,7 +63,7 @@ function renderLayout() {
         <div class="tab-bar">
           <button class="tab-btn ${activeTab === 'size' ? 'is-active' : ''}" data-tab="size">1. Tamaño</button>
           <button class="tab-btn ${activeTab === 'bg' ? 'is-active' : ''}" data-tab="bg">2. Fondo</button>
-          <button class="tab-btn ${activeTab === 'style' ? 'is-active' : ''}" data-tab="style">3. Simplificar</button>
+          <button class="tab-btn ${activeTab === 'style' ? 'is-active' : ''}" data-tab="style">3. Estilo</button>
         </div>
         <div class="panel-scroll" id="setup-tab-content"></div>
       </aside>
@@ -71,6 +75,13 @@ function renderLayout() {
     project.name = e.target.value.trim() || 'Mi patrón';
   };
   container.querySelector('#setup-fit').onclick = () => viewport?.fitToGrid();
+
+  const toggleOrigBtn = container.querySelector('#setup-toggle-orig');
+  toggleOrigBtn.onclick = () => {
+    showOriginalOverlay = !showOriginalOverlay;
+    toggleOrigBtn.textContent = showOriginalOverlay ? 'Ver Hama' : 'Ver original';
+    drawPreview();
+  };
 
   container.querySelector('#setup-next').onclick = async () => {
     project.thumbnail = generateProjectThumbnail(project);
@@ -109,8 +120,11 @@ function initCanvas() {
 function drawPreview() {
   if (!canvas || !viewport || !store.currentProject) return;
   renderPatternCanvas(canvas, viewport, store.currentProject, {
-    showGrid: true,
-    showBoardLines: true
+    showGrid: !showOriginalOverlay,
+    showBoardLines: true,
+    onionImage: store.sourceImage,
+    onionOpacity: showOriginalOverlay ? 0.85 : 0,
+    fitMode: store.currentProject.settings.fitMode || 'contain'
   });
 }
 
@@ -121,9 +135,12 @@ function renderTabContent() {
   if (activeTab === 'size') {
     const presets = [
       { label: '1×1', cols: 1, rows: 1 },
-      { label: '1×2', cols: 1, rows: 2 },
       { label: '2×1', cols: 2, rows: 1 },
+      { label: '3×1', cols: 3, rows: 1 },
+      { label: '1×2', cols: 1, rows: 2 },
       { label: '2×2', cols: 2, rows: 2 },
+      { label: '3×2', cols: 3, rows: 2 },
+      { label: '1×3', cols: 1, rows: 3 },
       { label: '2×3', cols: 2, rows: 3 },
       { label: '3×3', cols: 3, rows: 3 }
     ];
@@ -138,18 +155,26 @@ function renderTabContent() {
         s.mode === 'boards'
           ? `
         <div class="field">
-          <span class="field-label">Placas de 15×15 cm (57×57 pinchos cada una)</span>
+          <span class="field-label">Placas (Ancho × Alto · 15×15 cm c/u)</span>
           <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
             ${presets
               .map(
                 (pr) => `
               <button class="btn ${s.boardCols === pr.cols && s.boardRows === pr.rows ? 'is-active' : ''}"
-                style="min-height:36px; font-size:13px;"
+                style="min-height:34px; font-size:13px;"
                 data-cols="${pr.cols}" data-rows="${pr.rows}">
                 ${pr.label}
               </button>`
               )
               .join('')}
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Encuadre en las placas</span>
+          <div class="segmented">
+            <button class="${(s.fitMode || 'contain') === 'contain' ? 'is-active' : ''}" data-fit="contain">Imagen entera</button>
+            <button class="${s.fitMode === 'cover' ? 'is-active' : ''}" data-fit="cover">Llenar placas (Recorte)</button>
           </div>
         </div>`
           : `
@@ -159,16 +184,13 @@ function renderTabContent() {
             <span class="field-value" id="val-free-w">${s.freeWidth} pinchos</span>
           </div>
           <input type="range" id="rng-free-w" min="15" max="114" step="1" value="${s.freeWidth}">
-          <span style="font-size:12px; color:var(--text-muted);">
-            Ideal para muñecos simples (20–40 pinchos) sin rellenar la placa completa.
-          </span>
         </div>`
       }
 
       <div class="toggle-row">
         <div>
           <div style="font-size:13px; font-weight:600;">Usar solo mi stock (${store.personalStock.size} colores)</div>
-          <div style="font-size:11px; color:var(--text-secondary);">Adapta el patrón a las bolsas que tienes en casa</div>
+          <div style="font-size:11px; color:var(--text-secondary);">Adapta el patrón a tus bolsas disponibles</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="chk-stock" ${s.usePersonalStock ? 'checked' : ''}>
@@ -194,6 +216,14 @@ function renderTabContent() {
       };
     });
 
+    host.querySelectorAll('[data-fit]').forEach((btn) => {
+      btn.onclick = () => {
+        s.fitMode = btn.dataset.fit;
+        renderTabContent();
+        scheduleConversion(false);
+      };
+    });
+
     const rngFree = host.querySelector('#rng-free-w');
     if (rngFree) {
       rngFree.oninput = () => {
@@ -211,7 +241,7 @@ function renderTabContent() {
     const count = s.bgPoints?.length || 0;
     host.innerHTML = `
       <p style="margin:0; font-size:13px; color:var(--text-secondary);">
-        <strong>Varita mágica activa:</strong> toca cualquier zona del fondo en el patrón de arriba para vaciar esos pinchos.
+        <strong>Borrado sobre la imagen original:</strong> toca el fondo en la vista previa (puedes pulsar <em>"Ver original"</em> arriba para apuntar mejor).
       </p>
 
       <div class="field">
@@ -256,8 +286,49 @@ function renderTabContent() {
   } else if (activeTab === 'style') {
     host.innerHTML = `
       <div class="segmented">
-        <button class="${s.preset === 'detailed' ? 'is-active' : ''}" data-preset="detailed">Detallado</button>
-        <button class="${s.preset === 'simple' ? 'is-active' : ''}" data-preset="simple">Simplificado (Muñeco)</button>
+        <button class="${s.preset === 'photo' ? 'is-active' : ''}" data-preset="photo">Fotografía</button>
+        <button class="${s.preset === 'detailed' ? 'is-active' : ''}" data-preset="detailed">Ilustración</button>
+        <button class="${s.preset === 'simple' ? 'is-active' : ''}" data-preset="simple">Simplificado</button>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div style="font-size:13px; font-weight:600;">Dithering (tramado fotográfico)</div>
+          <div style="font-size:11px; color:var(--text-secondary);">Actívalo en fotos para ganar detalle y volumen</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chk-dither" ${s.dithering ? 'checked' : ''}>
+          <span class="switch-track"></span>
+        </label>
+      </div>
+
+      ${
+        s.dithering
+          ? `
+        <div class="field">
+          <div class="field-row">
+            <span class="field-label">Intensidad de dithering</span>
+            <span class="field-value" id="val-dstr">${Math.round((s.ditherStrength ?? 0.55) * 100)}%</span>
+          </div>
+          <input type="range" id="rng-dstr" min="15" max="100" step="5" value="${Math.round((s.ditherStrength ?? 0.55) * 100)}">
+        </div>`
+          : ''
+      }
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-label">Nitidez previa (rasgos y bordes)</span>
+          <span class="field-value" id="val-sharp">${s.sharpen ?? 1}</span>
+        </div>
+        <input type="range" id="rng-sharp" min="0" max="4" step="1" value="${s.sharpen ?? 1}">
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <span class="field-label">Máximo de colores (56 = todos)</span>
+          <span class="field-value" id="val-colors">${s.maxColors}</span>
+        </div>
+        <input type="range" id="rng-colors" min="4" max="56" step="1" value="${s.maxColors}">
       </div>
 
       <div class="field">
@@ -266,14 +337,6 @@ function renderTabContent() {
           <span class="field-value" id="val-simp">${s.simplifyLevel}</span>
         </div>
         <input type="range" id="rng-simp" min="0" max="5" step="1" value="${s.simplifyLevel}">
-      </div>
-
-      <div class="field">
-        <div class="field-row">
-          <span class="field-label">Máximo de colores (K-Means)</span>
-          <span class="field-value" id="val-colors">${s.maxColors}</span>
-        </div>
-        <input type="range" id="rng-colors" min="4" max="56" step="1" value="${s.maxColors}">
       </div>
 
       <div class="field">
@@ -294,32 +357,36 @@ function renderTabContent() {
           <input type="range" id="rng-sat" min="-40" max="50" value="${s.saturation}">
         </div>
       </div>
-
-      <div class="toggle-row">
-        <span class="field-label" style="color:var(--text-primary);">Dithering (degradados en fotos)</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-dither" ${s.dithering ? 'checked' : ''}>
-          <span class="switch-track"></span>
-        </label>
-      </div>
     `;
 
     host.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.onclick = () => {
         s.preset = btn.dataset.preset;
-        if (s.preset === 'simple') {
+        if (s.preset === 'photo') {
+          s.fitMode = 'cover';
+          s.dithering = true;
+          s.ditherStrength = 0.6;
+          s.sharpen = 2;
+          s.maxColors = 56;
+          s.simplifyLevel = 0;
+          s.minClusterSize = 1;
+          s.contrast = 8;
+          s.saturation = 12;
+        } else if (s.preset === 'simple') {
+          s.dithering = false;
+          s.sharpen = 0;
           s.simplifyLevel = 3;
           s.maxColors = 9;
           s.minClusterSize = 3;
-          s.dithering = false;
           s.contrast = 12;
           s.saturation = 20;
         } else {
-          s.simplifyLevel = 0;
-          s.maxColors = 28;
-          s.minClusterSize = 2;
           s.dithering = false;
-          s.contrast = 4;
+          s.sharpen = 1;
+          s.simplifyLevel = 0;
+          s.maxColors = 56;
+          s.minClusterSize = 1;
+          s.contrast = 6;
           s.saturation = 10;
         }
         renderTabContent();
@@ -327,8 +394,25 @@ function renderTabContent() {
       };
     });
 
-    bindRange(host, '#rng-simp', '#val-simp', (v) => (s.simplifyLevel = v));
+    host.querySelector('#chk-dither').onchange = (e) => {
+      s.dithering = e.target.checked;
+      renderTabContent();
+      scheduleConversion(false);
+    };
+
+    const rngDstr = host.querySelector('#rng-dstr');
+    if (rngDstr) {
+      rngDstr.oninput = () => {
+        const pct = Number(rngDstr.value);
+        s.ditherStrength = pct / 100;
+        host.querySelector('#val-dstr').textContent = `${pct}%`;
+        scheduleConversion(false);
+      };
+    }
+
+    bindRange(host, '#rng-sharp', '#val-sharp', (v) => (s.sharpen = v));
     bindRange(host, '#rng-colors', '#val-colors', (v) => (s.maxColors = v));
+    bindRange(host, '#rng-simp', '#val-simp', (v) => (s.simplifyLevel = v));
     bindRange(host, '#rng-clean', '#val-clean', (v) => (s.minClusterSize = v));
 
     const updateCS = () => {
@@ -342,11 +426,6 @@ function renderTabContent() {
     host.querySelector('#rng-sat').oninput = (e) => {
       s.saturation = Number(e.target.value);
       updateCS();
-    };
-
-    host.querySelector('#chk-dither').onchange = (e) => {
-      s.dithering = e.target.checked;
-      scheduleConversion(false);
     };
   }
 }
@@ -387,7 +466,6 @@ async function executeConversion(shouldFit) {
 
   const statsEl = container.querySelector('#setup-stats');
   if (statsEl) statsEl.textContent = 'Procesando…';
-  isBusy = true;
 
   try {
     const { width, height } = computeTargetDimensions(project.settings, img);
@@ -421,8 +499,6 @@ async function executeConversion(shouldFit) {
   } catch (err) {
     showToast('Error al convertir imagen.');
     console.error(err);
-  } finally {
-    isBusy = false;
   }
 }
 

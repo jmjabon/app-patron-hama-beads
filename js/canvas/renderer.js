@@ -38,23 +38,30 @@ export function renderPatternCanvas(canvas, viewport, project, options = {}) {
   ctx.fillStyle = '#141e33';
   ctx.fillRect(offsetX, offsetY, boardPxW, boardPxH);
 
-  // 3. Capa de calco (Onion-Skin) bajo las cuentas si el usuario la activa
+// 3. Capa de calco (Onion-Skin) respetando el modo contain/cover del proyecto
   if (onionImage && onionOpacity > 0) {
     const imgW = onionImage.naturalWidth || onionImage.width;
     const imgH = onionImage.naturalHeight || onionImage.height;
     if (imgW && imgH) {
-      const fitScale = Math.min(boardPxW / imgW, boardPxH / imgH);
+      const fitMode = options.fitMode || project.settings?.fitMode || 'contain';
+      const fitScale =
+        fitMode === 'cover'
+          ? Math.max(boardPxW / imgW, boardPxH / imgH)
+          : Math.min(boardPxW / imgW, boardPxH / imgH);
       const dw = imgW * fitScale;
       const dh = imgH * fitScale;
       const dx = offsetX + (boardPxW - dw) * 0.5;
       const dy = offsetY + (boardPxH - dh) * 0.5;
 
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(offsetX, offsetY, boardPxW, boardPxH);
+      ctx.clip();
       ctx.globalAlpha = onionOpacity;
       ctx.drawImage(onionImage, dx, dy, dw, dh);
       ctx.restore();
     }
-  }
+  }}
 
   // 4. Cálculo del rango visible (Viewport Culling)
   const minX = Math.max(0, Math.floor(-offsetX / scale));

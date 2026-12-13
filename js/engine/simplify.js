@@ -360,3 +360,47 @@ function labDistSq(a, b) {
 function clamp255(v) {
   return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
 }
+
+/**
+ * Filtro de enfoque (Sharpen 3x3) antes de reducir a pinchos.
+ * Realza ojos, rasgos y contornos en fotos multiplaca sin crear halos en bordes transparentes.
+ */
+export function sharpenImage(rgba, width, height, level = 0) {
+  if (level <= 0) return rgba;
+
+  const out = new Uint8ClampedArray(rgba);
+  const k = level * 0.22; // Fuerza controlada (0.22 .. 0.88)
+
+  for (let y = 1; y < height - 1; y++) {
+    const row = y * width;
+    for (let x = 1; x < width - 1; x++) {
+      const idx = row + x;
+      const p = idx * 4;
+      if (rgba[p + 3] < 128) continue;
+
+      const pL = (idx - 1) * 4;
+      const pR = (idx + 1) * 4;
+      const pT = (idx - width) * 4;
+      const pB = (idx + width) * 4;
+
+      // No enfocar contra píxeles transparentes para evitar bordes oscuros
+      if (
+        rgba[pL + 3] < 128 ||
+        rgba[pR + 3] < 128 ||
+        rgba[pT + 3] < 128 ||
+        rgba[pB + 3] < 128
+      ) {
+        continue;
+      }
+
+      for (let c = 0; c < 3; c++) {
+        const val =
+          rgba[p + c] * (1 + 4 * k) -
+          k * (rgba[pL + c] + rgba[pR + c] + rgba[pT + c] + rgba[pB + c]);
+        out[p + c] = clamp255(val);
+      }
+    }
+  }
+
+  return out;
+}

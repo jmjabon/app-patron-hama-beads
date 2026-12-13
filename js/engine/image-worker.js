@@ -2,6 +2,7 @@ import { quantizeToGrid } from './quantizer.js';
 import { applyMagicWand } from './background.js';
 import {
   adjustContrastSaturation,
+  sharpenImage,
   bilateralFilter,
   downscaleArea,
   selectBestSubPalette,
@@ -23,48 +24,48 @@ self.onmessage = (event) => {
   try {
     let pixels = new Uint8ClampedArray(rgbaBuffer);
 
-    // 1. Contraste y saturación previos
+    // 1. Borrado de fondo SOBRE LA IMAGEN ORIGINAL (alta resolución, antes de pixelar)
+    if (settings.bgPoints && settings.bgPoints.length > 0) {
+      pixels = applyMagicWand(
+        pixels,
+        srcWidth,
+        srcHeight,
+        settings.bgPoints,
+        settings.bgTolerance ?? 22
+      );
+    }
+
+    // 2. Contraste y saturación previos
     pixels = adjustContrastSaturation(
       pixels,
       settings.contrast || 0,
       settings.saturation || 0
     );
 
-    // 2. Filtro bilateral (preserva bordes, aplana sombras y texturas)
+    // 3. Suavizado bilateral (solo en modo simplificado) o enfoque (en fotos/detalle)
     if (settings.simplifyLevel > 0) {
       pixels = bilateralFilter(pixels, srcWidth, srcHeight, settings.simplifyLevel);
     }
-
-    // 3. Reducción por promedio de área a la matriz exacta de pinchos
-    pixels = downscaleArea(pixels, srcWidth, srcHeight, targetWidth, targetHeight);
-
-    // 4. Borrado de fondo por varita mágica (pinchos vacíos = alpha 0)
-    if (settings.bgPoints && settings.bgPoints.length > 0) {
-      pixels = applyMagicWand(
-        pixels,
-        targetWidth,
-        targetHeight,
-        settings.bgPoints,
-        settings.bgTolerance ?? 22
-      );
+    if (settings.sharpen > 0) {
+      pixels = sharpenImage(pixels, srcWidth, srcHeight, settings.sharpen);
     }
 
-    // 5. Subpaleta óptima con K-Means++ si se limita el número de colores
-    const activePalette = selectBestSubPalette(
-      pixels,
-      targetWidth,
-      targetHeight,
-      palette,
-      settings.maxColors
-    );
+    // 4. Reducción por promedio de área a la matriz exacta de pinchos
+    pixels = downscaleArea(pixels, srcWidth, srcHeight, targetWidth, targetHeight);
 
-    // 6. Mapeo perceptivo CIEDE2000 + dithering opcional
+    // 5. Subpaleta K-Means SOLO si el usuario pide limitar colores por debajo de la paleta
+    const activePalette =
+      settings.maxColors && settings.maxColors < palette.length
+        ? selectBestSubPalette(pixels, targetWidth, targetHeight, palette, settings.maxColors)
+        : palette;
+
+    // 6. Mapeo perceptivo CIEDE2000 + dithering regulable (clave para fotografía)
     let grid = quantizeToGrid(pixels, targetWidth, targetHeight, activePalette, {
       dithering: Boolean(settings.dithering),
-      ditherStrength: settings.ditherStrength ?? 0.45
+      ditherStrength: settings.ditherStrength ?? 0.55
     });
 
-    // 7. Limpieza de cuentas aisladas ("confeti")
+    // 7. Limpieza de cuentas aisladas (solo si el usuario sube el nivel > 1)
     if (settings.minClusterSize > 1) {
       grid = cleanIsolatedBeads(grid, targetWidth, targetHeight, settings.minClusterSize);
     }
